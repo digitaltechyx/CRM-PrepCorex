@@ -128,7 +128,8 @@ async function resolveRequestedDate(clientUserId: string, orderId: string): Prom
     const snap = await getDoc(doc(db, `users/${uid}/shipmentRequests`, id));
     if (!snap.exists()) return "";
     const data = snap.data() || {};
-    return formatShipDate(data.date ?? data.requestedAt ?? data.createdAt);
+    // Requested = when the client submitted (requestedAt); ship date is request.date.
+    return formatShipDate(data.requestedAt ?? data.date ?? data.createdAt);
   } catch {
     return "";
   }

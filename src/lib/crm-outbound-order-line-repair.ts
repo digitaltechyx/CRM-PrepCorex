@@ -120,19 +120,52 @@ function formatOrderDescription(orderNumber: string, requestedDate?: string): st
   return requested ? `Order ${order} · Requested ${requested}` : `Order ${order}`;
 }
 
-async function resolveRequestedDate(clientUserId: string, orderId: string): Promise<string> {
+async function loadShipmentRequest(
+  clientUserId: string,
+  orderId: string
+): Promise<Record<string, unknown> | null> {
   const uid = String(clientUserId || "").trim();
   const id = String(orderId || "").trim();
-  if (!uid || !id) return "";
+  if (!uid || !id) return null;
   try {
     const snap = await getDoc(doc(db, `users/${uid}/shipmentRequests`, id));
-    if (!snap.exists()) return "";
-    const data = snap.data() || {};
-    // Requested = when the client submitted (requestedAt); ship date is request.date.
-    return formatShipDate(data.requestedAt ?? data.date ?? data.createdAt);
+    if (!snap.exists()) return null;
+    return (snap.data() || {}) as Record<string, unknown>;
   } catch {
-    return "";
+    return null;
   }
+}
+
+async function resolveRequestedDate(clientUserId: string, orderId: string): Promise<string> {
+  const data = await loadShipmentRequest(clientUserId, orderId);
+  if (!data) return "";
+  // Requested = when the client submitted (requestedAt); ship date is request.date.
+  return formatShipDate(data.requestedAt ?? data.date ?? data.createdAt);
+}
+
+/** Match PrepCorex shipment details: products (qty×price) + billed/additional services. */
+function computeRequestGrandTotal(data: Record<string, unknown> | null): number {
+  if (!data) return 0;
+  const shipments = Array.isArray(data.shipments) ? (data.shipments as any[]) : [];
+  let products = 0;
+  for (const s of shipments) {
+    if (s?.warehouseLineRemoved) continue;
+    products += Number(s?.quantity || 0) * Number(s?.unitPrice || 0);
+  }
+  let services = 0;
+  const billed = Array.isArray(data.adminInvoiceServices)
+    ? (data.adminInvoiceServices as any[])
+    : [];
+  for (const line of billed) {
+    services += Number(line?.quantity || 0) * Number(line?.unitPrice || 0);
+  }
+  if (services <= 0) {
+    const add = (data.adminAdditionalServices || data.additionalServices) as
+      | { total?: unknown }
+      | undefined;
+    services = Number(add?.total || 0);
+  }
+  return money(products + services);
 }
 
 /**
@@ -194,7 +227,10 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
   }
 
   const rebuild = async (orderId: string, linesForOrder: any[]) => {
-    let requestedDate = await resolveRequestedDate(clientUserId, orderId);
+    const requestData = await loadShipmentRequest(clientUserId, orderId);
+    let requestedDate = requestData
+      ? formatShipDate(requestData.requestedAt ?? requestData.date ?? requestData.createdAt)
+      : "";
     if (!requestedDate) {
       const prevDesc = String(
         linesForOrder.find((it) => isOrderDescription(it?.description))?.description || ""
@@ -205,9 +241,11 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
     }
     const shipDate =
       linesForOrder.map((it) => String(it?.shipDate || "").trim()).find(Boolean) || "";
-    const totalForOrder = money(
-      linesForOrder.reduce((sum, it) => sum + money(it?.amount), 0)
-    );
+    const authoritative = computeRequestGrandTotal(requestData);
+    const totalForOrder =
+      authoritative > 0
+        ? authoritative
+        : money(linesForOrder.reduce((sum, it) => sum + money(it?.amount), 0));
     const existingId =
       linesForOrder.find(
         (it) => String(it?.sourceKey || "").trim() === orderLineSourceKey(orderId)

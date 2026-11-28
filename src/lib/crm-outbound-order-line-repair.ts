@@ -62,12 +62,16 @@ function newLineId() {
   return `line_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
+/** One-time: old CRM labels used dd/MM/yyyy in Order … · Requested … text. */
+function swapDayMonthInRequestedDescription(description: string): string {
+  return String(description || "").replace(
+    /^(Order\s+[A-Za-z0-9_-]+)\s*·\s*Requested\s+(\d{2})\/(\d{2})\/(\d{4})\s*$/i,
+    (_full, order: string, dd: string, mm: string, yyyy: string) =>
+      `${order} · Requested ${mm}/${dd}/${yyyy}`
+  );
+}
+
 function formatShipDate(value: unknown): string {
-  if (typeof value === "string" && value.trim()) {
-    const d = new Date(value);
-    if (!Number.isNaN(d.getTime())) return format(d, "MM/dd/yyyy");
-    return value.trim();
-  }
   if (value && typeof value === "object") {
     if (typeof (value as { toDate?: () => Date }).toDate === "function") {
       const d = (value as { toDate: () => Date }).toDate();
@@ -75,6 +79,21 @@ function formatShipDate(value: unknown): string {
     }
     const seconds = Number((value as { seconds?: number }).seconds || 0);
     if (seconds > 0) return format(new Date(seconds * 1000), "MM/dd/yyyy");
+  }
+  if (typeof value === "string" && value.trim()) {
+    const raw = value.trim();
+    const iso = /^(\d{4})-(\d{2})-(\d{2})/.exec(raw);
+    if (iso) {
+      return format(
+        new Date(Number(iso[1]), Number(iso[2]) - 1, Number(iso[3]), 12, 0, 0),
+        "MM/dd/yyyy"
+      );
+    }
+    // Do not trust ambiguous dd/MM vs MM/dd slash strings.
+    if (!/^\d{2}\/\d{2}\/\d{4}$/.test(raw)) {
+      const d = new Date(raw);
+      if (!Number.isNaN(d.getTime())) return format(d, "MM/dd/yyyy");
+    }
   }
   return "";
 }
@@ -109,7 +128,7 @@ async function resolveRequestedDate(clientUserId: string, orderId: string): Prom
     const snap = await getDoc(doc(db, `users/${uid}/shipmentRequests`, id));
     if (!snap.exists()) return "";
     const data = snap.data() || {};
-    return formatShipDate(data.requestedAt ?? data.date ?? data.createdAt);
+    return formatShipDate(data.date ?? data.requestedAt ?? data.createdAt);
   } catch {
     return "";
   }
@@ -117,6 +136,7 @@ async function resolveRequestedDate(clientUserId: string, orderId: string): Prom
 
 /**
  * Convert old CRM per-SKU / service breakdown rows into one Order … line per outbound.
+ * Also one-time flips Requested dates from dd/MM/yyyy → MM/dd/yyyy.
  */
 export async function collapseLegacyCrmInvoiceItemsToOrderLines(
   externalInvoiceId: string
@@ -149,9 +169,39 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
 
   let changed = false;
   let orderCount = 0;
+  const needsLegacyDateSwap =
+    String(data.lastPrepcorexOrderLineDateFormat || "").trim() !== "MM/dd/yyyy";
+
+  if (needsLegacyDateSwap) {
+    nextItems = nextItems.map((it) => {
+      const prevDesc = String(it?.description || "").trim();
+      if (!isOrderDescription(prevDesc)) return it;
+      const swappedDesc = swapDayMonthInRequestedDescription(prevDesc);
+      if (swappedDesc === prevDesc) return it;
+      const swappedDate =
+        /Requested\s+(\d{2}\/\d{2}\/\d{4})/i.exec(swappedDesc)?.[1] || "";
+      changed = true;
+      return {
+        ...it,
+        description: swappedDesc,
+        ...(swappedDate ? { requestedDate: swappedDate } : {}),
+      };
+    });
+    if (changed) {
+      orderCount = nextItems.filter((it) => isOrderDescription(it?.description)).length;
+    }
+  }
 
   const rebuild = async (orderId: string, linesForOrder: any[]) => {
-    const requestedDate = await resolveRequestedDate(clientUserId, orderId);
+    let requestedDate = await resolveRequestedDate(clientUserId, orderId);
+    if (!requestedDate) {
+      const prevDesc = String(
+        linesForOrder.find((it) => isOrderDescription(it?.description))?.description || ""
+      ).trim();
+      const swapped = swapDayMonthInRequestedDescription(prevDesc);
+      const match = /Requested\s+(\d{2}\/\d{2}\/\d{4})/i.exec(swapped);
+      if (match?.[1] && swapped !== prevDesc) requestedDate = match[1];
+    }
     const shipDate =
       linesForOrder.map((it) => String(it?.shipDate || "").trim()).find(Boolean) || "";
     const totalForOrder = money(
@@ -196,11 +246,26 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
     );
 
     if (legacy.length === 0) {
-      if (existingOrderLines.length === 1) {
-        const refreshed = await rebuild(orderId, existingOrderLines);
+      if (existingOrderLines.length >= 1) {
         const prev = existingOrderLines[0];
-        if (String(prev?.description || "") !== refreshed.description) {
-          nextItems = nextItems.map((it) => (it === prev ? refreshed : it));
+        const refreshed = await rebuild(orderId, existingOrderLines);
+        nextItems = [
+          ...nextItems.filter(
+            (it) =>
+              String(it?.sourceKey || "").trim() !== orderKey &&
+              !(
+                String(it?.orderNumber || "").trim() === orderId &&
+                isOrderDescription(it?.description)
+              )
+          ),
+          refreshed,
+        ];
+        if (
+          String(prev?.description || "") !== refreshed.description ||
+          String(prev?.requestedDate || "") !== String(refreshed.requestedDate || "") ||
+          money(prev?.amount) !== refreshed.amount ||
+          existingOrderLines.length > 1
+        ) {
           changed = true;
           orderCount += 1;
         }
@@ -241,6 +306,16 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
     : [];
 
   if (!changed) {
+    if (needsLegacyDateSwap) {
+      try {
+        await updateDoc(ref, {
+          lastPrepcorexOrderLineDateFormat: "MM/dd/yyyy",
+          updatedAt: serverTimestamp(),
+        });
+      } catch {
+        /* ignore */
+      }
+    }
     if (clientUserId && orderIds.size > 0) {
       try {
         await relinkPrepcorexOutboundDocs({
@@ -270,6 +345,7 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
     outstandingBalance: money(total + lateFee - amountPaid),
     updatedAt: serverTimestamp(),
     lastPrepcorexOrderLineRepairAt: serverTimestamp(),
+    lastPrepcorexOrderLineDateFormat: "MM/dd/yyyy",
   });
 
   if (clientUserId && orderIds.size > 0) {

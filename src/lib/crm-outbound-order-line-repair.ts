@@ -65,16 +65,16 @@ function newLineId() {
 function formatShipDate(value: unknown): string {
   if (typeof value === "string" && value.trim()) {
     const d = new Date(value);
-    if (!Number.isNaN(d.getTime())) return format(d, "dd/MM/yyyy");
+    if (!Number.isNaN(d.getTime())) return format(d, "MM/dd/yyyy");
     return value.trim();
   }
   if (value && typeof value === "object") {
     if (typeof (value as { toDate?: () => Date }).toDate === "function") {
       const d = (value as { toDate: () => Date }).toDate();
-      if (d instanceof Date && !Number.isNaN(d.getTime())) return format(d, "dd/MM/yyyy");
+      if (d instanceof Date && !Number.isNaN(d.getTime())) return format(d, "MM/dd/yyyy");
     }
     const seconds = Number((value as { seconds?: number }).seconds || 0);
-    if (seconds > 0) return format(new Date(seconds * 1000), "dd/MM/yyyy");
+    if (seconds > 0) return format(new Date(seconds * 1000), "MM/dd/yyyy");
   }
   return "";
 }

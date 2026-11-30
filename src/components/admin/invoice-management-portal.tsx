@@ -70,7 +70,10 @@ import {
   type CrmClientInvoiceTemplateFields,
 } from "@/lib/crm-client-invoice-template";
 import { resolvePrepcorexOrderOpenUrl } from "@/lib/prepcorex-order-open";
-import { collapseLegacyCrmInvoiceItemsToOrderLines } from "@/lib/crm-outbound-order-line-repair";
+import {
+  collapseLegacyCrmInvoiceItemsToOrderLines,
+  displayCrmOrderLineDescription,
+} from "@/lib/crm-outbound-order-line-repair";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -1596,7 +1599,7 @@ export function InvoiceManagementPortal() {
           storedOrderUrl: item.orderUrl,
         });
         return {
-          description: item.description || "",
+          description: displayCrmOrderLineDescription(item.description || ""),
           quantity: Number(item.quantity || 0),
           unitPrice: Number(item.unitPrice || 0),
           amount: Number(item.amount || 0),
@@ -2583,7 +2586,7 @@ Prep Services FBA Team`;
 
   const normalizeExternalItem = (it: ExternalInvoiceItem): ExternalInvoiceItem => ({
     id: it.id || crypto.randomUUID(),
-    description: String(it.description ?? ""),
+    description: displayCrmOrderLineDescription(String(it.description ?? "")),
     quantity: Number(it.quantity ?? 0),
     unitPrice: Number(it.unitPrice ?? 0),
     compareUnitPrice: Number(it.compareUnitPrice ?? 0),
@@ -4654,10 +4657,10 @@ Prep Services FBA Team`;
                                         rel="noopener noreferrer"
                                         className="text-blue-600 underline underline-offset-2"
                                       >
-                                        {item.description || "—"}
+                                        {displayCrmOrderLineDescription(item.description || "—")}
                                       </a>
                                     ) : (
-                                      item.description || "—"
+                                      displayCrmOrderLineDescription(item.description || "—")
                                     )}
                                   </p>
                                 ) : (
@@ -4928,7 +4931,7 @@ Prep Services FBA Team`;
                                 </label>
                                 {isPrintMode ? (
                                   <p className="text-sm whitespace-pre-wrap break-words">
-                                    {item.description || "—"}
+                                    {displayCrmOrderLineDescription(item.description || "—")}
                                   </p>
                                 ) : (
                                   <>

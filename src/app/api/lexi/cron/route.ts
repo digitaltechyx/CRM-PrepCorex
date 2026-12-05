@@ -18,7 +18,8 @@ function authorizeCron(request: NextRequest): boolean {
 
 /**
  * Vercel Cron — every 3 hours.
- * Syncs mailbox, drafts Lexi replies, posts lead briefings.
+ * Syncs mailbox and posts lead briefings.
+ * Automatic email reply drafting is OFF (draftMail: false).
  */
 export async function GET(request: NextRequest) {
   if (!authorizeCron(request)) {
@@ -28,7 +29,7 @@ export async function GET(request: NextRequest) {
   try {
     const result = await runLexiAutomation({
       syncMail: true,
-      draftMail: true,
+      draftMail: false,
       briefLeads: true,
       draftLimit: 8,
     });

@@ -15,7 +15,8 @@ export async function runLexiAutomation(options?: {
   }
 
   const syncMail = options?.syncMail !== false;
-  const draftMail = options?.draftMail !== false;
+  // Automatic mailbox reply drafts disabled — only run when explicitly requested.
+  const draftMail = options?.draftMail === true;
   const briefLeads = options?.briefLeads !== false;
   const draftLimit = options?.draftLimit ?? 8;
 

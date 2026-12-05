@@ -18,7 +18,8 @@ export async function POST(request: NextRequest) {
     const body = await request.json().catch(() => ({}));
     const result = await runLexiAutomation({
       syncMail: body?.syncMail !== false,
-      draftMail: body?.draftMail !== false,
+      // Automatic email drafting is off unless the client explicitly sets draftMail: true.
+      draftMail: body?.draftMail === true,
       briefLeads: body?.briefLeads !== false,
       draftLimit: 5,
     });

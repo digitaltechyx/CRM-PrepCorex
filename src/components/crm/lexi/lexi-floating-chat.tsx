@@ -25,7 +25,7 @@ function formatWhen(iso: string | number) {
 }
 
 const WELCOME =
-  "Hi, I'm Lexi — your PrepCorex CRM assistant. I can help with leads & pipeline, mailbox drafts, address book, quotes, invoices, and day-to-day priorities. Ask for counts, tips, or actions — I'll propose any CRM change for your Confirm before it runs.";
+  "Hi, I'm Lexi — your PrepCorex CRM assistant. I can help with leads & pipeline, mailbox, address book, quotes, invoices, and day-to-day priorities. Ask for counts, tips, or actions — I'll propose any CRM change for your Confirm before it runs. (Automatic email reply drafts are currently off.)";
 
 export function LexiFloatingChat() {
   const { user } = useAuth();

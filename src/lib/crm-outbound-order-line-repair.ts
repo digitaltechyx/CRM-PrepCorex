@@ -62,12 +62,12 @@ function newLineId() {
   return `line_${Date.now()}_${Math.random().toString(36).slice(2, 9)}`;
 }
 
-/** One-time: old CRM labels used dd/MM/yyyy in Order … Requested … text. */
+/** One-time: old CRM labels used dd/MM/yyyy in Order … Dated/Requested … text. */
 function swapDayMonthInRequestedDescription(description: string): string {
   return String(description || "").replace(
-    /^(Order\s+[A-Za-z0-9_-]+)\s*(?:·|\n)\s*Requested\s+(\d{2})\/(\d{2})\/(\d{4})\s*$/i,
+    /^(Order\s+[A-Za-z0-9_-]+)\s*(?:·|\n)\s*(?:Requested|Dated)\s+(\d{2})\/(\d{2})\/(\d{4})\s*$/i,
     (_full, order: string, dd: string, mm: string, yyyy: string) =>
-      `${order}\nRequested ${mm}/${dd}/${yyyy}`
+      `${order}\nDated ${mm}/${dd}/${yyyy}`
   );
 }
 
@@ -116,16 +116,19 @@ function isOrderDescription(description: unknown): boolean {
 function formatOrderDescription(orderNumber: string, requestedDate?: string): string {
   const order = String(orderNumber || "").trim();
   if (!order) return "";
-  const requested = String(requestedDate || "").trim();
-  return requested ? `Order ${order}\nRequested ${requested}` : `Order ${order}`;
+  const dated = String(requestedDate || "").trim();
+  return dated ? `Order ${order}\nDated ${dated}` : `Order ${order}`;
 }
 
-/** Display helper: put Requested date under Order id (legacy · separator → line break). */
+/** Display helper: put date under Order id (legacy · / "Requested" → "Dated"). */
 export function displayCrmOrderLineDescription(description: string): string {
-  return String(description || "").replace(
-    /^(Order\s+[A-Za-z0-9_-]+)\s*·\s*(Requested\s+\d{2}\/\d{2}\/\d{4})\s*$/i,
-    "$1\n$2"
-  );
+  return String(description || "")
+    .replace(
+      /^(Order\s+[A-Za-z0-9_-]+)\s*·\s*((?:Requested|Dated)\s+\d{2}\/\d{2}\/\d{4})\s*$/i,
+      "$1\n$2"
+    )
+    // Any stored Order … Requested … label should read Dated in CRM UI.
+    .replace(/\bRequested\b/gi, "Dated");
 }
 
 async function loadShipmentRequest(
@@ -224,7 +227,7 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
     }
     if (nextDesc === prevDesc) return it;
     const swappedDate =
-      /Requested\s+(\d{2}\/\d{2}\/\d{4})/i.exec(nextDesc)?.[1] || "";
+      /(?:Requested|Dated)\s+(\d{2}\/\d{2}\/\d{4})/i.exec(nextDesc)?.[1] || "";
     changed = true;
     return {
       ...it,
@@ -246,7 +249,7 @@ export async function collapseLegacyCrmInvoiceItemsToOrderLines(
         linesForOrder.find((it) => isOrderDescription(it?.description))?.description || ""
       ).trim();
       const swapped = swapDayMonthInRequestedDescription(prevDesc);
-      const match = /Requested\s+(\d{2}\/\d{2}\/\d{4})/i.exec(swapped);
+      const match = /(?:Requested|Dated)\s+(\d{2}\/\d{2}\/\d{4})/i.exec(swapped);
       if (match?.[1] && swapped !== prevDesc) requestedDate = match[1];
     }
     const shipDate =

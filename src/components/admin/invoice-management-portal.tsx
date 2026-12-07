@@ -2617,7 +2617,7 @@ Prep Services FBA Team`;
             }
             toast({
               title: "Invoice lines updated",
-              description: `Converted ${result.orderCount} outbound(s) to Order number + requested date.`,
+              description: `Converted ${result.orderCount} outbound(s) to Order number + dated label.`,
             });
           }
         } catch (repairErr) {

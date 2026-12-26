@@ -2421,7 +2421,11 @@ Prep Services FBA Team`;
 
     if (editingInvoiceId) {
       await updateDoc(doc(db, "external_invoices", editingInvoiceId), payload as any);
-      await upsertAddressBookFromInvoiceForm();
+      try {
+        await upsertAddressBookFromInvoiceForm();
+      } catch (addressBookError) {
+        console.error("Invoice saved, but address book update failed:", addressBookError);
+      }
       return { ...payload, id: editingInvoiceId } as ExternalInvoice;
     }
 
@@ -2429,7 +2433,11 @@ Prep Services FBA Team`;
       ...payload,
       createdAt: serverTimestamp(),
     });
-    await upsertAddressBookFromInvoiceForm();
+    try {
+      await upsertAddressBookFromInvoiceForm();
+    } catch (addressBookError) {
+      console.error("Invoice saved, but address book update failed:", addressBookError);
+    }
     return { ...payload, id: docRef.id } as ExternalInvoice;
   };
 

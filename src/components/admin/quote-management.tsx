@@ -905,7 +905,11 @@ export function QuoteManagement() {
           status: "draft",
           updatedAt: serverTimestamp(),
         });
-        await upsertAddressBookFromQuoteForm();
+        try {
+          await upsertAddressBookFromQuoteForm();
+        } catch (addressBookError) {
+          console.error("Quote saved, but address book update failed:", addressBookError);
+        }
         toast({ title: "Draft updated." });
       } else {
         await addDoc(collection(db, "quotes"), {
@@ -919,7 +923,11 @@ export function QuoteManagement() {
           updatedAt: serverTimestamp(),
           createdBy: userProfile?.uid || "",
         });
-        await upsertAddressBookFromQuoteForm();
+        try {
+          await upsertAddressBookFromQuoteForm();
+        } catch (addressBookError) {
+          console.error("Quote saved, but address book update failed:", addressBookError);
+        }
         toast({ title: "Draft saved." });
       }
       resetForm();
@@ -997,7 +1005,11 @@ export function QuoteManagement() {
           total,
           updatedAt: serverTimestamp(),
         });
-        await upsertAddressBookFromQuoteForm();
+        try {
+          await upsertAddressBookFromQuoteForm();
+        } catch (addressBookError) {
+          console.error("Quote saved, but address book update failed:", addressBookError);
+        }
         const quote = quotes.find((q) => q.id === editingQuoteId);
         if (quote) {
           const preparedQuote = {
@@ -1022,7 +1034,11 @@ export function QuoteManagement() {
           updatedAt: serverTimestamp(),
           createdBy: userProfile?.uid || "",
         });
-        await upsertAddressBookFromQuoteForm();
+        try {
+          await upsertAddressBookFromQuoteForm();
+        } catch (addressBookError) {
+          console.error("Quote saved, but address book update failed:", addressBookError);
+        }
         const preparedQuote = {
           id: docRef.id,
           status: "draft",

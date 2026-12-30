@@ -423,7 +423,31 @@ export function BCardDashboard() {
               </div>
               <div className="mt-4 flex justify-center">
                 <div className="bcard-phone">
-                  <iframe title="Live digital business card" src="/b-card" />
+                  <div className="bcard-phone-screen">
+                    <img
+                      src={B_CARD_PROFILE.heroBadgeSrc}
+                      alt=""
+                      className="h-16 w-full object-cover"
+                    />
+                    <img
+                      src={B_CARD_PROFILE.photoSrc}
+                      alt={B_CARD_PROFILE.name}
+                      className="mx-auto -mt-8 h-20 w-20 rounded-full object-cover object-top ring-4 ring-white"
+                    />
+                    <p className="mt-3 text-center text-lg font-bold text-slate-900">{B_CARD_PROFILE.name}</p>
+                    <p className="text-center text-xs font-semibold text-[#ff4d12]">{B_CARD_PROFILE.title}</p>
+                    <p className="mt-1 text-center text-[11px] text-slate-500">{B_CARD_PROFILE.company}</p>
+                    <p className="mt-4 text-center text-sm font-semibold text-slate-700">{B_CARD_PROFILE.phoneDisplay}</p>
+                    <p className="text-center text-xs text-slate-500">{B_CARD_PROFILE.email}</p>
+                    <a
+                      href="/b-card"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[#ff4d12] text-sm font-semibold text-white"
+                    >
+                      Open live card
+                    </a>
+                  </div>
                 </div>
               </div>
             </div>

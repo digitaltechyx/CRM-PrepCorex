@@ -21,28 +21,37 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [authInitialized, setAuthInitialized] = useState(false);
 
   useEffect(() => {
-    // Set up auth state listener
-    // onAuthStateChanged fires immediately with the current user if authenticated
-    const unsubscribeAuth = onAuthStateChanged(
-      auth,
-      async (fbUser) => {
-      setUser(fbUser);
-        setAuthInitialized(true);
-      if (!fbUser) {
+    // Wait until persisted login is restored before treating a null user as signed out.
+    let unsubscribeAuth = () => {};
+    let cancelled = false;
+
+    void auth.authStateReady().finally(() => {
+      if (cancelled) return;
+      unsubscribeAuth = onAuthStateChanged(
+        auth,
+        (fbUser) => {
+          setUser(fbUser);
+          setAuthInitialized(true);
+          if (!fbUser) {
+            setUserProfile(null);
+            setLoading(false);
+          }
+          // If user exists, profile will be loaded in the next useEffect
+        },
+        (error) => {
+          console.error("Auth state error:", error);
+          setUser(null);
           setUserProfile(null);
+          setAuthInitialized(true);
           setLoading(false);
         }
-        // If user exists, profile will be loaded in the next useEffect
-      },
-      (error) => {
-        console.error("Auth state error:", error);
-        setUser(null);
-        setUserProfile(null);
-        setAuthInitialized(true);
-        setLoading(false);
-      }
-    );
-    return () => unsubscribeAuth();
+      );
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribeAuth();
+    };
   }, []);
 
   useEffect(() => {

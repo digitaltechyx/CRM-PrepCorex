@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Loader2 } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
+import { auth } from "@/lib/firebase";
 import { canAccessCrm } from "@/lib/crm-access";
 import { CrmSidebar } from "@/components/crm/crm-sidebar";
 import { LexiFloatingChat } from "@/components/crm/lexi/lexi-floating-chat";
@@ -13,9 +14,20 @@ import { CrmLeadsProvider } from "@/contexts/crm-leads-context";
 export default function DashboardLayout({ children }: { children: React.ReactNode }) {
   const { user, userProfile, loading, signOut } = useAuth();
   const router = useRouter();
+  const [authReady, setAuthReady] = useState(false);
 
   useEffect(() => {
-    if (loading) return;
+    let cancelled = false;
+    void auth.authStateReady().finally(() => {
+      if (!cancelled) setAuthReady(true);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!authReady || loading) return;
     if (!user) {
       router.replace("/login");
       return;
@@ -23,9 +35,9 @@ export default function DashboardLayout({ children }: { children: React.ReactNod
     if (userProfile && !canAccessCrm(userProfile)) {
       signOut().then(() => router.replace("/login"));
     }
-  }, [user, userProfile, loading, router, signOut]);
+  }, [authReady, user, userProfile, loading, router, signOut]);
 
-  if (loading || !user || !userProfile || !canAccessCrm(userProfile)) {
+  if (!authReady || loading || !user || !userProfile || !canAccessCrm(userProfile)) {
     return (
       <div className="flex h-screen w-full items-center justify-center">
         <Loader2 className="h-10 w-10 animate-spin text-primary" />

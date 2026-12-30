@@ -71,12 +71,13 @@ export async function sendSmtpMail(options: {
   config: SmtpConfig;
   to: string;
   cc?: string;
+  replyTo?: string;
   subject: string;
   message: string;
   html?: string;
   attachments: { filename: string; content: Buffer }[];
 }) {
-  const { config, to, cc, subject, message, html, attachments } = options;
+  const { config, to, cc, replyTo, subject, message, html, attachments } = options;
   const from = config.fromName
     ? `${config.fromName} <${config.from}>`
     : config.from;
@@ -92,6 +93,7 @@ export async function sendSmtpMail(options: {
         from,
         to,
         ...(cc?.trim() ? { cc: cc.trim() } : {}),
+        ...(replyTo?.trim() ? { replyTo: replyTo.trim() } : {}),
         subject,
         text: message,
         ...(html ? { html } : {}),

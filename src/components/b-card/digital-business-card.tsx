@@ -137,6 +137,22 @@ export function DigitalBusinessCard() {
 
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (window !== window.top) return;
+    if (navigator.webdriver) return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("from") === "preview") return;
+    const key = "prepcorex-bcard-open-counted";
+    try {
+      if (sessionStorage.getItem(key) === "1") return;
+      sessionStorage.setItem(key, "1");
+    } catch {
+      // Count the open even if storage is blocked.
+    }
+    void fetch("/api/b-card/scan", { method: "POST", keepalive: true }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
     const url = `${window.location.origin}/b-card`;
     setCardUrl(url);
     void QRCode.toDataURL(url, {
@@ -365,11 +381,17 @@ export function DigitalBusinessCard() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ ...lead, source: "b_card" }),
       });
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json()) as {
+        error?: string;
+        updated?: boolean;
+        welcomeEmailSent?: boolean;
+      };
       if (!res.ok) throw new Error(data.error || "Could not save.");
       toast({
         title: "Thanks — contact saved",
-        description: "Your details were added to our CRM address book.",
+        description: data.welcomeEmailSent
+          ? "Your details were saved. Please check your email for a welcome note from Arshad."
+          : "Your details were added to our CRM address book.",
       });
       setLead({ name: "", phone: "", email: "", company: "" });
       setSheet(null);

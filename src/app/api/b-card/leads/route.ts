@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { adminDb, adminFieldValue } from "@/lib/firebase-admin";
+import { sendBCardWelcomeEmail } from "@/lib/b-card-welcome-email";
 import {
   findExistingContact,
   getContactMatchKey,
@@ -129,7 +130,31 @@ export async function POST(request: NextRequest) {
     }
 
     const ref = await db.collection(COLLECTION).add(payload);
-    return NextResponse.json({ ok: true, id: ref.id, updated: false });
+
+    let welcomeEmailSent = false;
+    if (email) {
+      const welcome = await sendBCardWelcomeEmail({
+        to: email,
+        name: fullName,
+        origin: request.nextUrl.origin,
+      });
+      welcomeEmailSent = welcome.sent;
+      if (welcome.sent) {
+        await ref.set(
+          { bCardWelcomeEmailSentAt: FieldValue.serverTimestamp() },
+          { merge: true }
+        );
+      } else {
+        console.error("[b-card/leads] welcome email failed:", welcome.error);
+      }
+    }
+
+    return NextResponse.json({
+      ok: true,
+      id: ref.id,
+      updated: false,
+      welcomeEmailSent,
+    });
   } catch (err: unknown) {
     console.error("[b-card/leads]", err);
     return NextResponse.json(

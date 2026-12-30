@@ -17,6 +17,18 @@ export const B_CARD_PROFILE = {
   companyLogoSrc: "/b-card/prep-services-logo.png",
   wechatQrSrc: "/b-card/wechat-qr.png",
   wechatDisplayName: "Arshad IBL 阿尔莎德",
+  aboutArshad:
+    "Arshad Iqbal is Founder and Managing Director of Prep Services FBA LLC in New Jersey. He works directly with Amazon and e-commerce sellers on prep, warehousing, and fulfillment, and stays close to each account from first conversation through daily operations.",
+  aboutCompany:
+    "Prep Services FBA LLC is a New Jersey prep center and 3PL. The team handles Amazon FBA prep, receiving, labeling, kitting, bundling, warehousing, inventory management, returns, and order fulfillment so sellers can keep stock moving without running the warehouse themselves.",
+  services: [
+    "Amazon FBA prep",
+    "3PL fulfillment",
+    "Warehousing and storage",
+    "Inventory management",
+    "Returns processing",
+    "Kitting and bundling",
+  ],
   socials: [
     {
       id: "linkedin",

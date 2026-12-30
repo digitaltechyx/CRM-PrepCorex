@@ -24,7 +24,10 @@ import {
   Users,
 } from "lucide-react";
 import { db } from "@/lib/firebase";
+import { useAuth } from "@/hooks/use-auth";
 import { B_CARD_PROFILE, bCardWhatsAppUrl } from "@/lib/b-card-profile";
+import { downloadOfflineBCardPage } from "@/lib/b-card-offline-html";
+import { emptyBCardScanStats, type BCardScanStats } from "@/lib/b-card-stats";
 import {
   contactMatchesQuery,
   isSpamContact,
@@ -33,12 +36,19 @@ import {
 import { ConvertContactToLeadDialog } from "@/components/crm/address-book/convert-contact-to-lead-dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Badge } from "@/components/ui/badge";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
 import { useToast } from "@/hooks/use-toast";
-import { cn } from "@/lib/utils";
 import "./b-card-dashboard.css";
 
-type ContactKind = "all" | "shared" | "scanned";
+type DateFilter = "all" | "today" | "week" | "month";
+type DetailFilter = "all" | "email" | "phone" | "company" | "incomplete";
+type SortFilter = "newest" | "name" | "company";
 
 function toDate(value: unknown): Date | null {
   if (!value) return null;
@@ -72,13 +82,9 @@ function initials(name: string): string {
   return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
 }
 
-function isSharedFromOurCard(contact: CrmAddressContact): boolean {
-  const notes = String(contact.notes || "").toLowerCase();
-  return (
-    contact.createdBy === "digital_b_card" ||
-    notes.includes("shared from digital b-card") ||
-    notes.includes("digital b-card")
-  );
+function startOfToday(): number {
+  const now = new Date();
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
 }
 
 function CountUp({ value }: { value: number }) {
@@ -107,19 +113,30 @@ function CountUp({ value }: { value: number }) {
   return <>{shown}</>;
 }
 
+function csvEscape(value: string): string {
+  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
+  return value;
+}
+
 export function BCardDashboard() {
   const { toast } = useToast();
+  const { user } = useAuth();
   const [contacts, setContacts] = useState<CrmAddressContact[]>([]);
+  const [stats, setStats] = useState<BCardScanStats>(emptyBCardScanStats());
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [kind, setKind] = useState<ContactKind>("all");
+  const [dateFilter, setDateFilter] = useState<DateFilter>("all");
+  const [detailFilter, setDetailFilter] = useState<DetailFilter>("all");
+  const [sortFilter, setSortFilter] = useState<SortFilter>("newest");
+  const [companyFilter, setCompanyFilter] = useState("");
   const [cardUrl, setCardUrl] = useState("https://crm.prepservicesfba.com/b-card");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [convertContacts, setConvertContacts] = useState<CrmAddressContact[]>([]);
   const [convertOpen, setConvertOpen] = useState(false);
+  const [downloadingOffline, setDownloadingOffline] = useState(false);
 
-  const loadContacts = useCallback(async () => {
+  const loadDashboard = useCallback(async () => {
     setLoading(true);
     setError(null);
     try {
@@ -131,24 +148,29 @@ export function BCardDashboard() {
           id: docSnap.id,
           ...(docSnap.data() as Omit<CrmAddressContact, "id">),
         }))
-        .filter((contact) => !isSpamContact(contact))
-        .sort((a, b) => {
-          const aTime = toDate(a.updatedAt)?.getTime() || toDate(a.createdAt)?.getTime() || 0;
-          const bTime = toDate(b.updatedAt)?.getTime() || toDate(b.createdAt)?.getTime() || 0;
-          return bTime - aTime;
-        });
+        .filter((contact) => !isSpamContact(contact));
       setContacts(rows);
+
+      if (user) {
+        const token = await user.getIdToken();
+        const statsRes = await fetch("/api/b-card/stats", {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        if (statsRes.ok) {
+          setStats((await statsRes.json()) as BCardScanStats);
+        }
+      }
     } catch (err) {
       console.error("[b-card dashboard]", err);
       setError(err instanceof Error ? err.message : "Could not load B-Card contacts.");
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [user]);
 
   useEffect(() => {
-    void loadContacts();
-  }, [loadContacts]);
+    void loadDashboard();
+  }, [loadDashboard]);
 
   useEffect(() => {
     const url = `${window.location.origin}/b-card`;
@@ -160,21 +182,43 @@ export function BCardDashboard() {
     }).then(setQrDataUrl);
   }, []);
 
-  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
-  const sharedCount = contacts.filter(isSharedFromOurCard).length;
-  const weekCount = contacts.filter((contact) => {
-    const when = toDate(contact.updatedAt) || toDate(contact.createdAt);
-    return when ? when.getTime() >= weekAgo : false;
-  }).length;
-  const withPhone = contacts.filter((contact) => Boolean(contact.phone)).length;
-
   const filtered = useMemo(() => {
-    return contacts.filter((contact) => {
-      if (kind === "shared" && !isSharedFromOurCard(contact)) return false;
-      if (kind === "scanned" && isSharedFromOurCard(contact)) return false;
-      return contactMatchesQuery(contact, search);
+    const todayStart = startOfToday();
+    const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+    const monthAgo = Date.now() - 30 * 24 * 60 * 60 * 1000;
+    const companyQuery = companyFilter.trim().toLowerCase();
+
+    const rows = contacts.filter((contact) => {
+      if (!contactMatchesQuery(contact, search)) return false;
+      if (companyQuery && !String(contact.company || "").toLowerCase().includes(companyQuery)) {
+        return false;
+      }
+      const when = toDate(contact.updatedAt) || toDate(contact.createdAt);
+      const time = when?.getTime() || 0;
+      if (dateFilter === "today" && time < todayStart) return false;
+      if (dateFilter === "week" && time < weekAgo) return false;
+      if (dateFilter === "month" && time < monthAgo) return false;
+      if (detailFilter === "email" && !contact.email) return false;
+      if (detailFilter === "phone" && !(contact.phone || contact.whatsappId)) return false;
+      if (detailFilter === "company" && !contact.company) return false;
+      if (detailFilter === "incomplete" && contact.email && (contact.phone || contact.whatsappId)) {
+        return false;
+      }
+      return true;
     });
-  }, [contacts, kind, search]);
+
+    return rows.sort((a, b) => {
+      if (sortFilter === "name") {
+        return String(a.fullName || "").localeCompare(String(b.fullName || ""));
+      }
+      if (sortFilter === "company") {
+        return String(a.company || "").localeCompare(String(b.company || ""));
+      }
+      const aTime = toDate(a.updatedAt)?.getTime() || toDate(a.createdAt)?.getTime() || 0;
+      const bTime = toDate(b.updatedAt)?.getTime() || toDate(b.createdAt)?.getTime() || 0;
+      return bTime - aTime;
+    });
+  }, [contacts, search, dateFilter, detailFilter, sortFilter, companyFilter]);
 
   async function copyCardUrl() {
     try {
@@ -193,11 +237,61 @@ export function BCardDashboard() {
     link.click();
   }
 
+  async function downloadOfflineCard() {
+    if (downloadingOffline) return;
+    setDownloadingOffline(true);
+    try {
+      await downloadOfflineBCardPage(cardUrl);
+      toast({
+        title: "Offline card downloaded",
+        description: "Open the HTML file anytime, even without internet.",
+      });
+    } catch (err) {
+      toast({
+        variant: "destructive",
+        title: "Could not download offline card",
+        description: err instanceof Error ? err.message : "Try again.",
+      });
+    } finally {
+      setDownloadingOffline(false);
+    }
+  }
+
+  function exportFilteredCsv() {
+    if (filtered.length === 0) {
+      toast({ variant: "destructive", title: "No contacts to export." });
+      return;
+    }
+    const header = ["Name", "Company", "Email", "Phone", "Notes", "Updated"];
+    const lines = [
+      header.join(","),
+      ...filtered.map((contact) =>
+        [
+          csvEscape(contact.fullName || ""),
+          csvEscape(contact.company || ""),
+          csvEscape(contact.email || ""),
+          csvEscape(contact.phone || contact.whatsappId || ""),
+          csvEscape(contact.notes || ""),
+          csvEscape(formatWhen(contact.updatedAt || contact.createdAt)),
+        ].join(",")
+      ),
+    ];
+    const blob = new Blob([lines.join("\n")], { type: "text/csv;charset=utf-8" });
+    const href = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = href;
+    link.download = "b-card-contacts.csv";
+    link.click();
+    URL.revokeObjectURL(href);
+  }
+
   function onSpotMove(event: React.MouseEvent<HTMLElement>) {
     const rect = event.currentTarget.getBoundingClientRect();
     event.currentTarget.style.setProperty("--spot-x", `${event.clientX - rect.left}px`);
     event.currentTarget.style.setProperty("--spot-y", `${event.clientY - rect.top}px`);
   }
+
+  const previewHref = "/b-card?from=preview";
 
   return (
     <div className="bcard-dash bcard-dash-grid relative -mx-3 -mt-3 overflow-hidden rounded-none sm:-mx-4 sm:-mt-4 md:-mx-6 md:-mt-6 md:rounded-2xl">
@@ -215,8 +309,7 @@ export function BCardDashboard() {
               B-Card dashboard
             </h1>
             <p className="max-w-2xl text-sm leading-relaxed text-slate-300 md:text-base">
-              Share {B_CARD_PROFILE.name}&apos;s live card, then review every contact that came in
-              from the card or a B-Card scan.
+              Track card opens, filter saved contacts, and follow up from one place.
             </p>
           </div>
           <div className="flex flex-wrap gap-2">
@@ -224,13 +317,23 @@ export function BCardDashboard() {
               type="button"
               variant="outline"
               className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
-              onClick={() => void loadContacts()}
+              onClick={() => void loadDashboard()}
             >
               {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCcw className="h-4 w-4" />}
               Refresh
             </Button>
+            <Button
+              type="button"
+              variant="outline"
+              className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+              onClick={() => void downloadOfflineCard()}
+              disabled={downloadingOffline}
+            >
+              {downloadingOffline ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              Download offline card
+            </Button>
             <Button asChild className="bg-[#ff4d12] text-white hover:bg-[#e03d00]">
-              <a href="/b-card" target="_blank" rel="noreferrer">
+              <a href={previewHref} target="_blank" rel="noreferrer">
                 <ExternalLink className="h-4 w-4" />
                 Open live card
               </a>
@@ -240,10 +343,26 @@ export function BCardDashboard() {
 
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
-            { label: "B-Card contacts", value: contacts.length, hint: "Saved in address book" },
-            { label: "Shared from card", value: sharedCount, hint: "Visitor filled the form" },
-            { label: "New this week", value: weekCount, hint: "Updated in the last 7 days" },
-            { label: "With phone", value: withPhone, hint: "Ready to call or WhatsApp" },
+            {
+              label: "Card opens",
+              value: stats.totalOpens,
+              hint: "Times the public card was opened",
+            },
+            {
+              label: "Opens today",
+              value: stats.todayOpens,
+              hint: "New York time",
+            },
+            {
+              label: "Contacts saved",
+              value: contacts.length,
+              hint: "People who shared details or were scanned in",
+            },
+            {
+              label: "Showing now",
+              value: filtered.length,
+              hint: "Contacts matching the filters",
+            },
           ].map((stat, index) => (
             <article
               key={stat.label}
@@ -260,16 +379,32 @@ export function BCardDashboard() {
           ))}
         </section>
 
+        <p className="text-xs text-slate-400">
+          Last card open: {stats.lastOpenAt ? formatWhen(stats.lastOpenAt) : "No opens recorded yet"}
+        </p>
+
         <section className="grid gap-5 xl:grid-cols-[minmax(0,1.15fr)_320px]">
           <div className="bcard-rise space-y-4 rounded-3xl border border-white/10 bg-white/[0.04] p-4 sm:p-5">
             <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
               <div>
                 <h2 className="font-headline text-xl font-semibold">Card contacts</h2>
                 <p className="text-sm text-slate-400">
-                  These are the same B-Card contacts as Address book, shown here only.
+                  Search, filter, export, then call, WhatsApp, email, or convert to a lead.
                 </p>
               </div>
-              <div className="relative w-full lg:w-72">
+              <Button
+                type="button"
+                variant="outline"
+                className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                onClick={exportFilteredCsv}
+              >
+                <Download className="h-4 w-4" />
+                Export filtered
+              </Button>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-5">
+              <div className="relative xl:col-span-2">
                 <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
                 <Input
                   value={search}
@@ -278,31 +413,46 @@ export function BCardDashboard() {
                   className="border-white/10 bg-black/20 pl-9 text-white placeholder:text-slate-500"
                 />
               </div>
+              <Select value={dateFilter} onValueChange={(value) => setDateFilter(value as DateFilter)}>
+                <SelectTrigger className="border-white/10 bg-black/20 text-white">
+                  <SelectValue placeholder="Date" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">Any date</SelectItem>
+                  <SelectItem value="today">Today</SelectItem>
+                  <SelectItem value="week">Last 7 days</SelectItem>
+                  <SelectItem value="month">Last 30 days</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={detailFilter} onValueChange={(value) => setDetailFilter(value as DetailFilter)}>
+                <SelectTrigger className="border-white/10 bg-black/20 text-white">
+                  <SelectValue placeholder="Details" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All details</SelectItem>
+                  <SelectItem value="email">Has email</SelectItem>
+                  <SelectItem value="phone">Has phone</SelectItem>
+                  <SelectItem value="company">Has company</SelectItem>
+                  <SelectItem value="incomplete">Missing email or phone</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={sortFilter} onValueChange={(value) => setSortFilter(value as SortFilter)}>
+                <SelectTrigger className="border-white/10 bg-black/20 text-white">
+                  <SelectValue placeholder="Sort" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="newest">Newest first</SelectItem>
+                  <SelectItem value="name">Name A-Z</SelectItem>
+                  <SelectItem value="company">Company A-Z</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-
-            <div className="flex flex-wrap gap-2">
-              {(
-                [
-                  ["all", "All B-Card"],
-                  ["shared", "Shared from your card"],
-                  ["scanned", "Scanned cards"],
-                ] as const
-              ).map(([id, label]) => (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => setKind(id)}
-                  className={cn(
-                    "rounded-full border px-3 py-1.5 text-xs font-semibold transition",
-                    kind === id
-                      ? "border-orange-400/40 bg-orange-500/20 text-orange-100"
-                      : "border-white/10 bg-white/5 text-slate-300 hover:bg-white/10"
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
+            <Input
+              value={companyFilter}
+              onChange={(event) => setCompanyFilter(event.target.value)}
+              placeholder="Filter by company..."
+              className="border-white/10 bg-black/20 text-white placeholder:text-slate-500"
+            />
 
             {error ? (
               <div className="rounded-2xl border border-red-400/30 bg-red-500/10 p-4 text-sm text-red-100">
@@ -317,16 +467,15 @@ export function BCardDashboard() {
             ) : filtered.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-white/15 px-5 py-12 text-center">
                 <Users className="mx-auto h-8 w-8 text-slate-500" />
-                <p className="mt-3 font-medium">No B-Card contacts yet</p>
+                <p className="mt-3 font-medium">No contacts match these filters</p>
                 <p className="mt-1 text-sm text-slate-400">
-                  When someone opens the card and taps Share your contact, they appear here.
+                  Clear a filter, or wait for someone to share their details from the card.
                 </p>
               </div>
             ) : (
               <div className="grid gap-3 md:grid-cols-2">
                 {filtered.map((contact, index) => {
                   const phone = (contact.phone || contact.whatsappId || "").trim();
-                  const shared = isSharedFromOurCard(contact);
                   return (
                     <article
                       key={contact.id}
@@ -339,12 +488,7 @@ export function BCardDashboard() {
                           {initials(contact.fullName || "B-Card")}
                         </div>
                         <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <h3 className="truncate font-semibold">{contact.fullName || "Unnamed"}</h3>
-                            <Badge className="border-0 bg-white/10 text-[10px] text-orange-100 hover:bg-white/10">
-                              {shared ? "Shared from card" : "Scanned card"}
-                            </Badge>
-                          </div>
+                          <h3 className="truncate font-semibold">{contact.fullName || "Unnamed"}</h3>
                           <p className="truncate text-sm text-slate-400">
                             {contact.company || "No company"}
                           </p>
@@ -440,7 +584,7 @@ export function BCardDashboard() {
                     <p className="mt-4 text-center text-sm font-semibold text-slate-700">{B_CARD_PROFILE.phoneDisplay}</p>
                     <p className="text-center text-xs text-slate-500">{B_CARD_PROFILE.email}</p>
                     <a
-                      href="/b-card"
+                      href={previewHref}
                       target="_blank"
                       rel="noreferrer"
                       className="mt-5 inline-flex h-10 w-full items-center justify-center rounded-xl bg-[#ff4d12] text-sm font-semibold text-white"
@@ -485,6 +629,15 @@ export function BCardDashboard() {
                   Save QR
                 </Button>
               </div>
+              <Button
+                type="button"
+                className="mt-2 w-full bg-[#ff4d12] text-white hover:bg-[#e03d00]"
+                onClick={() => void downloadOfflineCard()}
+                disabled={downloadingOffline}
+              >
+                {downloadingOffline ? <Loader2 className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+                Download offline card
+              </Button>
               <Button asChild variant="ghost" className="mt-2 w-full text-slate-200 hover:bg-white/10 hover:text-white">
                 <Link href="/dashboard/contacts">Open full address book</Link>
               </Button>

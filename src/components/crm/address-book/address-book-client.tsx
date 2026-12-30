@@ -33,6 +33,7 @@ import {
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
 import { BookUser, ImageIcon, Loader2, Plus, RefreshCcw, ScanLine, ShieldAlert, ShieldCheck, Trash2, UserPlus } from "lucide-react";
+import { AddressBookCsvImportButton } from "@/components/crm/address-book/address-book-csv-import";
 import { Checkbox } from "@/components/ui/checkbox";
 import { useCollection } from "@/hooks/use-collection";
 import {
@@ -771,6 +772,20 @@ export function AddressBookClient({ mode = "active" }: AddressBookClientProps) {
           <div className="flex flex-wrap gap-2">
             {!isSpamMode && (
               <>
+                <AddressBookCsvImportButton
+                  disabled={syncing !== "" || loading}
+                  contacts={contacts}
+                  upsertSeed={upsertSeed}
+                  onImported={({ created, updated, skipped }) => {
+                    toast({
+                      title: "Address book import complete",
+                      description: `${created} created, ${updated} updated, ${skipped} skipped.`,
+                    });
+                  }}
+                  onError={(message) => {
+                    toast({ variant: "destructive", title: "Import failed", description: message });
+                  }}
+                />
                 <Button
                   variant="outline"
                   size="sm"

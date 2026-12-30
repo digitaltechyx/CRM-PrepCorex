@@ -4,7 +4,7 @@ import { CrmDashboardAnalytics } from "@/components/crm/dashboard/crm-dashboard-
 import { CrmDashboardLeadWidgets } from "@/components/crm/leads/crm-dashboard-lead-widgets";
 import { LexiDashboardPanel } from "@/components/crm/lexi/lexi-dashboard-panel";
 import { PersonalTaskDashboardCard } from "@/components/crm/tasks/personal-task-dashboard-card";
-import { Users, BookUser, Briefcase, Receipt, LayoutDashboard } from "lucide-react";
+import { Users, BookUser, Briefcase, Receipt, LayoutDashboard, IdCard } from "lucide-react";
 
 const modules = [
   {
@@ -18,6 +18,12 @@ const modules = [
     description: "Contacts and companies (coming soon).",
     href: "/dashboard/contacts",
     icon: BookUser,
+  },
+  {
+    title: "B-Card",
+    description: "Share the live business card and review card contacts.",
+    href: "/dashboard/b-card",
+    icon: IdCard,
   },
   {
     title: "Quote management",

@@ -1,0 +1,145 @@
+.bcard-dash {
+  --bcard-ink: #0b1220;
+  --bcard-panel: rgba(255, 255, 255, 0.06);
+  --bcard-line: rgba(255, 255, 255, 0.12);
+  --bcard-orange: #ff4d12;
+  --bcard-teal: #14b8a6;
+  color: #f8fafc;
+  isolation: isolate;
+}
+
+.bcard-dash-grid {
+  background-image:
+    radial-gradient(circle at 12% 8%, rgba(255, 77, 18, 0.22), transparent 32%),
+    radial-gradient(circle at 88% 0%, rgba(20, 184, 166, 0.2), transparent 34%),
+    linear-gradient(180deg, #0b1220 0%, #111827 48%, #0f172a 100%),
+    linear-gradient(rgba(255, 255, 255, 0.035) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, 0.035) 1px, transparent 1px);
+  background-size: auto, auto, auto, 28px 28px, 28px 28px;
+}
+
+.bcard-orb {
+  position: absolute;
+  border-radius: 999px;
+  filter: blur(42px);
+  opacity: 0.55;
+  pointer-events: none;
+  animation: bcard-float 12s ease-in-out infinite;
+}
+
+.bcard-orb-a {
+  width: 220px;
+  height: 220px;
+  top: -40px;
+  right: 8%;
+  background: #ff4d12;
+}
+
+.bcard-orb-b {
+  width: 180px;
+  height: 180px;
+  bottom: 10%;
+  left: -30px;
+  background: #1a237e;
+  animation-delay: -4s;
+}
+
+.bcard-shine {
+  position: relative;
+  overflow: hidden;
+}
+
+.bcard-shine::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(115deg, transparent 20%, rgba(255, 255, 255, 0.18) 45%, transparent 70%);
+  transform: translateX(-120%);
+  animation: bcard-shine 4.8s ease-in-out infinite;
+  pointer-events: none;
+}
+
+.bcard-rise {
+  animation: bcard-rise 0.55s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.bcard-spot {
+  position: relative;
+  overflow: hidden;
+}
+
+.bcard-spot::before {
+  content: "";
+  position: absolute;
+  width: 180px;
+  height: 180px;
+  left: var(--spot-x, 50%);
+  top: var(--spot-y, 50%);
+  transform: translate(-50%, -50%);
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.16), transparent 68%);
+  opacity: 0;
+  transition: opacity 180ms ease;
+  pointer-events: none;
+}
+
+.bcard-spot:hover::before {
+  opacity: 1;
+}
+
+.bcard-phone {
+  width: min(100%, 280px);
+  height: 560px;
+  border-radius: 34px;
+  padding: 10px;
+  background: linear-gradient(180deg, #1f2937, #0b1220);
+  box-shadow:
+    0 30px 70px rgba(0, 0, 0, 0.45),
+    inset 0 0 0 1px rgba(255, 255, 255, 0.12);
+}
+
+.bcard-phone iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  border-radius: 26px;
+  background: #fff;
+}
+
+@keyframes bcard-float {
+  0%,
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(12px, -16px, 0);
+  }
+}
+
+@keyframes bcard-shine {
+  0%,
+  55% {
+    transform: translateX(-120%);
+  }
+  100% {
+    transform: translateX(120%);
+  }
+}
+
+@keyframes bcard-rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bcard-orb,
+  .bcard-shine::after,
+  .bcard-rise {
+    animation: none;
+  }
+}

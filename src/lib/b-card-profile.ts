@@ -15,6 +15,8 @@ export const B_CARD_PROFILE = {
   heroBadgeSrc: "/b-card/partner-behind-fulfillment.png",
   prepcorexLogoSrc: "/b-card/prepcorex-logo.png",
   companyLogoSrc: "/b-card/prep-services-logo.png",
+  wechatQrSrc: "/b-card/wechat-qr.png",
+  wechatDisplayName: "Arshad IBL 阿尔莎德",
   socials: [
     {
       id: "linkedin",

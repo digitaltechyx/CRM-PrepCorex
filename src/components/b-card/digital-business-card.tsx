@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-type SheetMode = "actions" | "share-form" | null;
+type SheetMode = "actions" | "share-form" | "wechat" | null;
 
 function FacebookIcon({ className }: { className?: string }) {
   return (
@@ -40,6 +40,15 @@ function TikTokIcon({ className }: { className?: string }) {
   );
 }
 
+function WeChatGlyph({ className }: { className?: string }) {
+  return (
+    <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
+      <path d="M9.5 4C5.91 4 3 6.48 3 9.55c0 1.74.9 3.29 2.31 4.34L4.7 16.2l2.46-1.23c.74.21 1.52.33 2.34.33.24 0 .47-.01.7-.03A5.4 5.4 0 0 1 10 13.7c0-3.2 3.13-5.8 7-5.8.24 0 .47.01.7.04C16.9 5.5 13.5 4 9.5 4zm-2.4 4.05a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8zm4.7 0a.9.9 0 1 1 0-1.8.9.9 0 0 1 0 1.8z" />
+      <path d="M21 13.7c0-2.62-2.58-4.75-5.75-4.75S9.5 11.08 9.5 13.7s2.58 4.75 5.75 4.75c.62 0 1.22-.08 1.78-.24L19.3 19.4l-.5-1.7C20.2 16.7 21 15.3 21 13.7zm-7.55-.95a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5zm3.7 0a.75.75 0 1 1 0-1.5.75.75 0 0 1 0 1.5z" />
+    </svg>
+  );
+}
+
 function WhatsAppGlyph({ className }: { className?: string }) {
   return (
     <svg className={className} viewBox="0 0 24 24" fill="currentColor" aria-hidden>
@@ -54,6 +63,7 @@ const SOCIAL_STYLES: Record<string, string> = {
   instagram: "bg-gradient-to-br from-[#f58529] via-[#dd2a7b] to-[#8134af] text-white",
   tiktok: "bg-black text-white",
   whatsapp: "bg-[#25D366] text-white",
+  wechat: "bg-[#07C160] text-white",
 };
 
 function socialIcon(id: string) {
@@ -61,6 +71,7 @@ function socialIcon(id: string) {
   if (id === "facebook") return FacebookIcon;
   if (id === "instagram") return InstagramIcon;
   if (id === "whatsapp") return WhatsAppGlyph;
+  if (id === "wechat") return WeChatGlyph;
   return TikTokIcon;
 }
 
@@ -110,6 +121,7 @@ export function DigitalBusinessCard() {
   const [savingLead, setSavingLead] = useState(false);
   const [savingCard, setSavingCard] = useState(false);
   const [savingContact, setSavingContact] = useState(false);
+  const [savingWeChatQr, setSavingWeChatQr] = useState(false);
   const [cardPreviewUrl, setCardPreviewUrl] = useState<string | null>(null);
   const [isAndroid, setIsAndroid] = useState(false);
   const [lead, setLead] = useState({
@@ -146,6 +158,7 @@ export function DigitalBusinessCard() {
     () => [
       ...B_CARD_PROFILE.socials,
       { id: "whatsapp" as const, label: "WhatsApp", href: whatsappUrl },
+      { id: "wechat" as const, label: "WeChat", href: "" },
     ],
     [whatsappUrl]
   );
@@ -292,6 +305,54 @@ export function DigitalBusinessCard() {
     window.open(whatsappUrl, "_blank", "noopener,noreferrer");
   };
 
+  const openWeChat = () => {
+    setSheet("wechat");
+  };
+
+  const saveWeChatQr = async () => {
+    if (savingWeChatQr) return;
+    setSavingWeChatQr(true);
+    try {
+      const res = await fetch(B_CARD_PROFILE.wechatQrSrc);
+      if (!res.ok) throw new Error("Could not load the WeChat QR.");
+      const blob = await res.blob();
+      const file = new File([blob], "Arshad-Iqbal-WeChat-QR.png", { type: blob.type || "image/png" });
+
+      if (isMobileBrowser() && navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({
+            files: [file],
+            title: "WeChat QR",
+            text: "Save this QR, then scan it in WeChat to add Arshad.",
+          });
+          toast({
+            title: "Save the QR",
+            description: "Save the image, then open WeChat → Scan → Album.",
+          });
+          return;
+        } catch (err: unknown) {
+          if (err instanceof Error && err.name === "AbortError") return;
+        }
+      }
+
+      triggerBlobDownload(blob, file.name);
+      toast({
+        title: isIosBrowser() ? "Long-press to save" : "QR downloading",
+        description: isIosBrowser()
+          ? "Long-press the QR image → Save to Photos, then scan it in WeChat."
+          : "Open WeChat → Scan → Album, then choose the saved QR.",
+      });
+    } catch (err: unknown) {
+      toast({
+        variant: "destructive",
+        title: "Could not save WeChat QR",
+        description: err instanceof Error ? err.message : "Try again.",
+      });
+    } finally {
+      setSavingWeChatQr(false);
+    }
+  };
+
   const openShareContactForm = () => {
     setSheet("share-form");
   };
@@ -403,6 +464,21 @@ export function DigitalBusinessCard() {
               {socialItems.map((social) => {
                 const Icon = socialIcon(social.id);
                 const style = SOCIAL_STYLES[social.id] || "bg-slate-800 text-white";
+                const className = `flex h-11 w-11 items-center justify-center rounded-full shadow-sm transition hover:scale-105 ${style}`;
+                if (social.id === "wechat") {
+                  return (
+                    <button
+                      key={social.id}
+                      type="button"
+                      title={social.label}
+                      aria-label="Show WeChat QR"
+                      className={className}
+                      onClick={openWeChat}
+                    >
+                      <Icon className="h-[1.15rem] w-[1.15rem]" />
+                    </button>
+                  );
+                }
                 return (
                   <a
                     key={social.id}
@@ -410,7 +486,7 @@ export function DigitalBusinessCard() {
                     target="_blank"
                     rel="noopener noreferrer"
                     title={social.label}
-                    className={`flex h-11 w-11 items-center justify-center rounded-full shadow-sm transition hover:scale-105 ${style}`}
+                    className={className}
                   >
                     <Icon className="h-[1.15rem] w-[1.15rem]" />
                   </a>
@@ -496,14 +572,20 @@ export function DigitalBusinessCard() {
             <div className="mb-1 flex items-start justify-between gap-3">
               <div>
                 <h2 className="text-lg font-bold text-slate-900">
-                  {sheet === "actions" ? "How would you like to connect?" : "Share your contact"}
+                  {sheet === "actions"
+                    ? "How would you like to connect?"
+                    : sheet === "wechat"
+                      ? "Add on WeChat"
+                      : "Share your contact"}
                 </h2>
                 <p className="mt-1 text-sm text-slate-500">
                   {sheet === "actions"
                     ? isAndroid
                       ? "Save our contact opens a share menu — tap Contacts to add Arshad."
-                      : "Save our contact, save the card image, chat on WhatsApp, or leave your details."
-                    : "We’ll save this in the Prep Services CRM address book."}
+                      : "Save our contact, save the card image, chat on WhatsApp, add on WeChat, or leave your details."
+                    : sheet === "wechat"
+                      ? "Save this QR, open WeChat, then Scan → Album to add Arshad as a friend."
+                      : "We’ll save this in the Prep Services CRM address book."}
                 </p>
               </div>
               <button
@@ -515,7 +597,38 @@ export function DigitalBusinessCard() {
               </button>
             </div>
 
-            {sheet === "actions" ? (
+            {sheet === "wechat" ? (
+              <div className="mt-3 space-y-3">
+                <div className="overflow-hidden rounded-2xl border border-slate-100 bg-white p-3">
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={B_CARD_PROFILE.wechatQrSrc}
+                    alt={`WeChat QR for ${B_CARD_PROFILE.wechatDisplayName}`}
+                    className="mx-auto h-auto w-full max-w-[18rem] object-contain"
+                  />
+                </div>
+                <p className="text-center text-xs text-slate-500">
+                  {B_CARD_PROFILE.wechatDisplayName}
+                </p>
+                <Button
+                  type="button"
+                  className="h-12 w-full rounded-2xl bg-[#07C160] text-base font-semibold hover:bg-[#06ad56]"
+                  disabled={savingWeChatQr}
+                  onClick={() => void saveWeChatQr()}
+                >
+                  {savingWeChatQr ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ImageDown className="mr-2 h-4 w-4" />}
+                  Save WeChat QR
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-11 w-full rounded-2xl"
+                  onClick={() => setSheet("actions")}
+                >
+                  Back
+                </Button>
+              </div>
+            ) : sheet === "actions" ? (
               <div className="mt-2 divide-y divide-slate-100 overflow-hidden rounded-2xl border border-slate-100">
                 <button
                   type="button"
@@ -559,6 +672,16 @@ export function DigitalBusinessCard() {
                     <WhatsAppGlyph className="h-5 w-5" />
                   </span>
                   Open WhatsApp
+                </button>
+                <button
+                  type="button"
+                  className="flex w-full items-center gap-3 px-4 py-4 text-left text-[15px] font-semibold text-slate-900 hover:bg-green-50"
+                  onClick={openWeChat}
+                >
+                  <span className="flex h-9 w-9 items-center justify-center rounded-full bg-[#07C160] text-white">
+                    <WeChatGlyph className="h-5 w-5" />
+                  </span>
+                  Add on WeChat
                 </button>
                 <button
                   type="button"

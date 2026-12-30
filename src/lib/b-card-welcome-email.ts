@@ -198,6 +198,7 @@ export async function sendBCardWelcomeEmail(input: {
       message: content.text,
       html: content.html,
       attachments: [],
+      skipSentCopy: true,
     });
     return { sent: true };
   } catch (err: unknown) {

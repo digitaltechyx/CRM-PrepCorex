@@ -385,13 +385,16 @@ export function DigitalBusinessCard() {
         error?: string;
         updated?: boolean;
         welcomeEmailSent?: boolean;
+        welcomeEmailAlreadySent?: boolean;
       };
       if (!res.ok) throw new Error(data.error || "Could not save.");
       toast({
         title: "Thanks — contact saved",
         description: data.welcomeEmailSent
           ? "Your details were saved. Please check your email for a welcome note from Arshad."
-          : "Your details were added to our CRM address book.",
+          : data.welcomeEmailAlreadySent
+            ? "Your details were saved. The welcome email was already sent to this address."
+            : "Your details were added to our CRM address book.",
       });
       setLead({ name: "", phone: "", email: "", company: "" });
       setSheet(null);

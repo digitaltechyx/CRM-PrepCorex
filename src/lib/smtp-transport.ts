@@ -76,8 +76,9 @@ export async function sendSmtpMail(options: {
   message: string;
   html?: string;
   attachments: { filename: string; content: Buffer }[];
+  skipSentCopy?: boolean;
 }) {
-  const { config, to, cc, replyTo, subject, message, html, attachments } = options;
+  const { config, to, cc, replyTo, subject, message, html, attachments, skipSentCopy } = options;
   const from = config.fromName
     ? `${config.fromName} <${config.from}>`
     : config.from;
@@ -103,29 +104,35 @@ export async function sendSmtpMail(options: {
 
       // Hostinger/Titan often does not auto-file app SMTP sends into Sent.
       // Skip IMAP append if Message-ID already exists (avoids double Sent copies).
-      const sentCopy = await saveSentCopyViaImap({
-        config,
-        to,
-        cc,
-        subject,
-        message,
-        html,
-        messageId,
-        attachments,
-      });
-      if (!sentCopy.saved && !sentCopy.alreadyPresent) {
-        console.warn("[SMTP] Sent copy not saved to Hostinger:", sentCopy.error);
-      } else {
-        console.log(
-          `[SMTP] Sent copy ${sentCopy.alreadyPresent ? "already in" : "saved to"} IMAP: ${sentCopy.path}`
-        );
+      let sentSaved = false;
+      let sentPath: string | undefined;
+      if (!skipSentCopy) {
+        const sentCopy = await saveSentCopyViaImap({
+          config,
+          to,
+          cc,
+          subject,
+          message,
+          html,
+          messageId,
+          attachments,
+        });
+        if (!sentCopy.saved && !sentCopy.alreadyPresent) {
+          console.warn("[SMTP] Sent copy not saved to Hostinger:", sentCopy.error);
+        } else {
+          console.log(
+            `[SMTP] Sent copy ${sentCopy.alreadyPresent ? "already in" : "saved to"} IMAP: ${sentCopy.path}`
+          );
+        }
+        sentSaved = sentCopy.saved || Boolean(sentCopy.alreadyPresent);
+        sentPath = sentCopy.path;
       }
 
       return {
         host,
         messageId,
-        sentSaved: sentCopy.saved || Boolean(sentCopy.alreadyPresent),
-        sentPath: sentCopy.path,
+        sentSaved,
+        sentPath,
       };
     } catch (error) {
       lastError = error;

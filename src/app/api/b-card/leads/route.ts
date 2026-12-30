@@ -11,6 +11,7 @@ import {
 } from "@/lib/crm-address-book";
 
 export const dynamic = "force-dynamic";
+export const maxDuration = 60;
 
 const COLLECTION = "crm_contacts";
 const B_CARD_SOURCE = "b_card" as const;
@@ -124,15 +125,20 @@ export async function POST(request: NextRequest) {
           }),
     });
 
+    const contactId = existing
+      ? existing.id
+      : (await db.collection(COLLECTION).add(payload)).id;
     if (existing) {
       await db.collection(COLLECTION).doc(existing.id).set(payload, { merge: true });
-      return NextResponse.json({ ok: true, id: existing.id, updated: true });
     }
 
-    const ref = await db.collection(COLLECTION).add(payload);
-
+    // Public B-Card shares only. Send once per email, including a first share
+    // that merges into a contact already stored from another CRM source.
+    const alreadySent = Boolean(
+      (existing as { bCardWelcomeEmailSentAt?: unknown } | null)?.bCardWelcomeEmailSentAt
+    );
     let welcomeEmailSent = false;
-    if (email) {
+    if (email && !alreadySent) {
       const welcome = await sendBCardWelcomeEmail({
         to: email,
         name: fullName,
@@ -140,7 +146,7 @@ export async function POST(request: NextRequest) {
       });
       welcomeEmailSent = welcome.sent;
       if (welcome.sent) {
-        await ref.set(
+        await db.collection(COLLECTION).doc(contactId).set(
           { bCardWelcomeEmailSentAt: FieldValue.serverTimestamp() },
           { merge: true }
         );
@@ -151,9 +157,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      id: ref.id,
-      updated: false,
+      id: contactId,
+      updated: Boolean(existing),
       welcomeEmailSent,
+      welcomeEmailAlreadySent: alreadySent,
     });
   } catch (err: unknown) {
     console.error("[b-card/leads]", err);

@@ -14,7 +14,7 @@ export const B_CARD_PROFILE = {
   photoSrc: "/b-card/arshad-iqbal.jpg",
   heroBadgeSrc: "/b-card/partner-behind-fulfillment.png",
   prepcorexLogoSrc: "/b-card/prepcorex-logo.png",
-  companyLogoSrc: "/b-card/prep-services-logo.png",
+  companyLogoSrc: "/b-card/prep-services-full-color.png",
   wechatQrSrc: "/b-card/wechat-qr.png",
   wechatDisplayName: "Arshad IBL 阿尔莎德",
   aboutArshad:
@@ -56,7 +56,7 @@ export const B_CARD_PROFILE = {
 export function bCardWhatsAppUrl(message?: string): string {
   const text =
     message?.trim() ||
-    `Hi! We met recently and I scanned your business card. Interested in learning more about your 3PL`;
+    "Hi Arshad, I just shared my contact from your digital card.";
   return `https://wa.me/${B_CARD_PROFILE.phoneE164.replace(/\D/g, "")}?text=${encodeURIComponent(text)}`;
 }
 

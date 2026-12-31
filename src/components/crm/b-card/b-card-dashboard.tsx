@@ -10,6 +10,8 @@ import {
   where,
 } from "firebase/firestore";
 import {
+  ChevronLeft,
+  ChevronRight,
   Copy,
   Download,
   ExternalLink,
@@ -49,6 +51,8 @@ import "./b-card-dashboard.css";
 type DateFilter = "all" | "today" | "week" | "month";
 type DetailFilter = "all" | "email" | "phone" | "company" | "incomplete";
 type SortFilter = "newest" | "name" | "company";
+
+const CONTACTS_PER_PAGE = 10;
 
 function toDate(value: unknown): Date | null {
   if (!value) return null;
@@ -130,6 +134,7 @@ export function BCardDashboard() {
   const [detailFilter, setDetailFilter] = useState<DetailFilter>("all");
   const [sortFilter, setSortFilter] = useState<SortFilter>("newest");
   const [companyFilter, setCompanyFilter] = useState("");
+  const [page, setPage] = useState(1);
   const [cardUrl, setCardUrl] = useState("https://crm.prepservicesfba.com/b-card");
   const [qrDataUrl, setQrDataUrl] = useState("");
   const [convertContacts, setConvertContacts] = useState<CrmAddressContact[]>([]);
@@ -182,6 +187,14 @@ export function BCardDashboard() {
     }).then(setQrDataUrl);
   }, []);
 
+  const todayContactsSaved = useMemo(() => {
+    const todayStart = startOfToday();
+    return contacts.filter((contact) => {
+      const savedAt = toDate(contact.createdAt) || toDate(contact.updatedAt);
+      return (savedAt?.getTime() || 0) >= todayStart;
+    }).length;
+  }, [contacts]);
+
   const filtered = useMemo(() => {
     const todayStart = startOfToday();
     const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
@@ -219,6 +232,19 @@ export function BCardDashboard() {
       return bTime - aTime;
     });
   }, [contacts, search, dateFilter, detailFilter, sortFilter, companyFilter]);
+
+  const totalPages = Math.max(1, Math.ceil(filtered.length / CONTACTS_PER_PAGE));
+  const currentPage = Math.min(page, totalPages);
+  const pageStart = (currentPage - 1) * CONTACTS_PER_PAGE;
+  const pagedContacts = filtered.slice(pageStart, pageStart + CONTACTS_PER_PAGE);
+
+  useEffect(() => {
+    setPage(1);
+  }, [search, dateFilter, detailFilter, sortFilter, companyFilter]);
+
+  useEffect(() => {
+    if (page > totalPages) setPage(totalPages);
+  }, [page, totalPages]);
 
   async function copyCardUrl() {
     try {
@@ -344,19 +370,19 @@ export function BCardDashboard() {
         <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {[
             {
-              label: "Card opens",
-              value: stats.totalOpens,
-              hint: "Times the public card was opened",
-            },
-            {
-              label: "Opens today",
+              label: "Open today",
               value: stats.todayOpens,
-              hint: "New York time",
+              hint: "Public card opens today, New York time",
             },
             {
-              label: "Contacts saved",
+              label: "Today contact saved",
+              value: todayContactsSaved,
+              hint: "B-Card contacts saved today",
+            },
+            {
+              label: "Total contact saved",
               value: contacts.length,
-              hint: "People who shared details or were scanned in",
+              hint: "All B-Card contacts saved",
             },
             {
               label: "Showing now",
@@ -473,37 +499,41 @@ export function BCardDashboard() {
                 </p>
               </div>
             ) : (
-              <div className="grid gap-3 md:grid-cols-2">
-                {filtered.map((contact, index) => {
-                  const phone = (contact.phone || contact.whatsappId || "").trim();
-                  return (
-                    <article
-                      key={contact.id}
-                      className="bcard-rise bcard-spot rounded-2xl border border-white/10 bg-[#101826]/80 p-4"
-                      style={{ animationDelay: `${Math.min(index, 8) * 40}ms` }}
-                      onMouseMove={onSpotMove}
-                    >
-                      <div className="flex items-start gap-3">
-                        <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ff7a2f] to-[#e03d00] text-sm font-bold">
-                          {initials(contact.fullName || "B-Card")}
+              <div className="space-y-3">
+              <div className="overflow-hidden rounded-2xl border border-white/10">
+                <div className="hidden grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_140px_168px] gap-3 border-b border-white/10 bg-white/[0.04] px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-slate-400 lg:grid">
+                  <span>Contact</span>
+                  <span>Email</span>
+                  <span>Phone</span>
+                  <span>Saved</span>
+                  <span className="text-right">Actions</span>
+                </div>
+                <ul className="divide-y divide-white/10">
+                  {pagedContacts.map((contact) => {
+                    const phone = (contact.phone || contact.whatsappId || "").trim();
+                    return (
+                      <li
+                        key={contact.id}
+                        className="grid gap-3 bg-[#101826]/80 px-4 py-3 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,0.9fr)_140px_168px] lg:items-center"
+                      >
+                        <div className="flex min-w-0 items-center gap-3">
+                          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#ff7a2f] to-[#e03d00] text-sm font-bold">
+                            {initials(contact.fullName || "B-Card")}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="truncate font-semibold">{contact.fullName || "Unnamed"}</p>
+                            <p className="truncate text-sm text-slate-400">
+                              {contact.company || "No company"}
+                            </p>
+                            {contact.notes ? (
+                              <p className="mt-0.5 line-clamp-1 text-xs text-slate-500">{contact.notes}</p>
+                            ) : null}
+                          </div>
                         </div>
-                        <div className="min-w-0 flex-1">
-                          <h3 className="truncate font-semibold">{contact.fullName || "Unnamed"}</h3>
-                          <p className="truncate text-sm text-slate-400">
-                            {contact.company || "No company"}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="mt-3 space-y-1 text-sm text-slate-300">
-                        <p className="truncate">{contact.email || "No email"}</p>
-                        <p>{phone || "No phone"}</p>
-                        {contact.notes ? (
-                          <p className="line-clamp-2 text-xs text-slate-500">{contact.notes}</p>
-                        ) : null}
-                      </div>
-                      <div className="mt-3 flex items-center justify-between gap-2">
-                        <p className="text-[11px] text-slate-500">{formatWhen(contact.updatedAt || contact.createdAt)}</p>
-                        <div className="flex gap-1.5">
+                        <p className="truncate text-sm text-slate-300">{contact.email || "No email"}</p>
+                        <p className="text-sm text-slate-300">{phone || "No phone"}</p>
+                        <p className="text-xs text-slate-500">{formatWhen(contact.updatedAt || contact.createdAt)}</p>
+                        <div className="flex justify-start gap-1.5 lg:justify-end">
                           {phone ? (
                             <>
                               <Button size="icon" variant="ghost" className="h-8 w-8 text-white hover:bg-white/10" asChild>
@@ -543,10 +573,43 @@ export function BCardDashboard() {
                             Lead
                           </Button>
                         </div>
-                      </div>
-                    </article>
-                  );
-                })}
+                      </li>
+                    );
+                  })}
+                </ul>
+              </div>
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                <p className="text-xs text-slate-400">
+                  Showing {pageStart + 1}-{Math.min(pageStart + CONTACTS_PER_PAGE, filtered.length)} of {filtered.length}
+                </p>
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                    onClick={() => setPage((value) => Math.max(1, value - 1))}
+                    disabled={currentPage <= 1}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    Previous
+                  </Button>
+                  <span className="min-w-[4.5rem] text-center text-xs text-slate-300">
+                    Page {currentPage} of {totalPages}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                    onClick={() => setPage((value) => Math.min(totalPages, value + 1))}
+                    disabled={currentPage >= totalPages}
+                  >
+                    Next
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
               </div>
             )}
           </div>

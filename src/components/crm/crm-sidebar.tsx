@@ -29,16 +29,16 @@ import { brandLogoSrc } from "@/components/logo";
 
 const nav = [
   { title: "Overview", href: "/dashboard", icon: LayoutDashboard },
-  { title: "My notes & to-do", href: "/dashboard/tasks", icon: StickyNote },
-  { title: "Leads", href: "/dashboard/leads", icon: Users },
+  { title: "My notes & to-do", href: "/dashboard/tasks", icon: StickyNote, highlight: true },
+  { title: "Leads", href: "/dashboard/leads", icon: Users, highlight: true },
   { title: "Appointments", href: "/dashboard/appointments", icon: CalendarDays },
   { title: "Mailbox", href: "/dashboard/mailbox", icon: Mail },
   { title: "Address book", href: "/dashboard/contacts", icon: BookUser },
-  { title: "B-Card", href: "/dashboard/b-card", icon: IdCard },
+  { title: "B-Card", href: "/dashboard/b-card", icon: IdCard, highlight: true },
   { title: "Spam", href: "/dashboard/spam", icon: ShieldAlert },
   { title: "Pipeline", href: "/dashboard/settings/pipeline", icon: Columns3 },
   { title: "Quote management", href: "/dashboard/quotes", icon: Briefcase },
-  { title: "Invoice management", href: "/dashboard/invoice-portal", icon: Receipt },
+  { title: "Invoice management", href: "/dashboard/invoice-portal", icon: Receipt, highlight: true },
   { title: "Invoice sync", href: "/dashboard/invoice-sync", icon: Receipt },
 ];
 
@@ -69,10 +69,17 @@ function NavLinks({
                 collapsed && "justify-center px-2",
                   active
                     ? "bg-primary/10 text-primary"
-                    : "text-muted-foreground hover:bg-muted hover:text-foreground"
+                    : item.highlight
+                      ? "bg-amber-50 font-semibold text-amber-950 ring-1 ring-amber-200 hover:bg-amber-100"
+                      : "text-muted-foreground hover:bg-muted hover:text-foreground"
                 )}
               >
-                <Icon className="h-5 w-5 shrink-0" />
+                <Icon
+                  className={cn(
+                    "h-5 w-5 shrink-0",
+                    !active && item.highlight && "text-amber-700"
+                  )}
+                />
               {!collapsed ? <span className="truncate">{item.title}</span> : null}
               </span>
             </Link>
